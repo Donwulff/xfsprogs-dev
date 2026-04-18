@@ -48,6 +48,56 @@ static int		outmap_size = 0;
 static int		RealUid;
 static int		tmp_agi;
 static int64_t		minimumfree = 2048;
+static int		minimumfree_pct = 0;	/* 0 = absolute bytes above */
+
+/*
+ * Compute the effective free-space reservation for a given filesystem, either
+ * as a fixed byte count (minimumfree) or as a percentage of the filesystem's
+ * total size (minimumfree_pct, when non-zero).
+ */
+static uint64_t
+compute_minfree(const struct statvfs *v, unsigned long bsize)
+{
+	uint64_t total;
+
+	if (minimumfree_pct == 0)
+		return (uint64_t)minimumfree;
+
+	total = (uint64_t)v->f_blocks * bsize;
+	return total / 100 * minimumfree_pct;
+}
+
+/*
+ * Parse the argument to -r.  Accept a plain byte count, a K/M/G/T/P/E suffix
+ * via cvtnum(), or an integer followed by '%' denoting a percentage of total
+ * filesystem size.  Returns 0 on success, -1 on parse failure.
+ */
+static int
+parse_reserve(const char *arg)
+{
+	size_t len = strlen(arg);
+
+	if (len > 1 && arg[len - 1] == '%') {
+		char *end;
+		long pct;
+
+		errno = 0;
+		pct = strtol(arg, &end, 10);
+		if (errno || end != arg + len - 1 || pct < 1 || pct > 100)
+			return -1;
+		minimumfree_pct = (int)pct;
+		minimumfree = 0;
+		return 0;
+	} else {
+		long long amount = cvtnum(0, 0, arg);
+
+		if (amount < 0)
+			return -1;
+		minimumfree = amount;
+		minimumfree_pct = 0;
+		return 0;
+	}
+}
 
 #define MNTTYPE_XFS             "xfs"
 
@@ -227,19 +277,14 @@ main(int argc, char **argv)
 				openopts |= O_SYNC;
 			}
 			break;
-		case 'r': {
-			long long amount;
-
-			amount = cvtnum(0, 0, optarg);
-			if (amount < 0) {
+		case 'r':
+			if (parse_reserve(optarg) < 0) {
 				fprintf(stderr,
 					_("%s: invalid reserve amount: %s\n"),
 					progname, optarg);
 				exit(1);
 			}
-			minimumfree = amount;
 			break;
-		}
 		case 'V':
 			printf(_("%s version %s\n"), progname, VERSION);
 			exit(0);
@@ -340,8 +385,9 @@ usage(int ret)
 "       -f leftoff      Use this instead of %s.\n"
 "       -m mtab         Use something other than /etc/mtab.\n"
 "       -r reserve      Free space to leave untouched on each filesystem.\n"
-"                       Accepts a plain byte count or a K/M/G/T/P/E suffix\n"
-"                       (binary multiples).  Default is 2048 bytes.\n"
+"                       Accepts a plain byte count, a K/M/G/T/P/E suffix\n"
+"                       (binary multiples), or a percentage of total\n"
+"                       filesystem size (e.g. 5%%).  Default is 2048 bytes.\n"
 "       -d              Debug, print even more.\n"
 "       -v              Verbose, more -v's more verbose.\n"
 "       -V              Print version number and exit.\n"
@@ -928,9 +974,10 @@ fsrfile_common(
 		uint64_t free_bytes = (uint64_t)vfss.f_bfree * bsize;
 		uint64_t file_bytes = (uint64_t)statp->bs_blksize *
 					statp->bs_blocks;
+		uint64_t minfree = compute_minfree(&vfss, bsize);
 
-		if (free_bytes < (uint64_t)minimumfree ||
-		    file_bytes > free_bytes - (uint64_t)minimumfree) {
+		if (free_bytes < minfree ||
+		    file_bytes > free_bytes - minfree) {
 			fsrprintf(_("insufficient freespace for: %s: "
 				    "size=%lld: ignoring\n"), fname,
 				    statp->bs_blksize * statp->bs_blocks);
@@ -961,10 +1008,10 @@ fsrfile_common(
 		}
 		{
 			uint64_t free_bytes = (uint64_t)vfss.f_bfree * bsize;
+			uint64_t minfree = compute_minfree(&vfss, bsize);
 
-			if (free_bytes < (uint64_t)minimumfree ||
-			    (uint64_t)statp->bs_size >
-			    free_bytes - (uint64_t)minimumfree) {
+			if (free_bytes < minfree ||
+			    (uint64_t)statp->bs_size > free_bytes - minfree) {
 				fsrprintf(_("low on realtime free space: %s: "
 					"ignoring file\n"), fname);
 				return(-1);
