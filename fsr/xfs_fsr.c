@@ -14,6 +14,7 @@
 #include "libfrog/fsgeom.h"
 #include "libfrog/bulkstat.h"
 #include "libfrog/file_exchange.h"
+#include "libfrog/convert.h"
 
 #include <fcntl.h>
 #include <errno.h>
@@ -154,7 +155,7 @@ main(int argc, char **argv)
 
 	gflag = ! isatty(0);
 
-	while ((c = getopt(argc, argv, "C:p:e:MgsdnvTt:f:m:b:N:FV")) != -1) {
+	while ((c = getopt(argc, argv, "C:p:e:MgsdnvTt:f:m:b:N:Fr:V")) != -1) {
 		switch (c) {
 		case 'M':
 			Mflag = 1;
@@ -226,6 +227,19 @@ main(int argc, char **argv)
 				openopts |= O_SYNC;
 			}
 			break;
+		case 'r': {
+			long long amount;
+
+			amount = cvtnum(0, 0, optarg);
+			if (amount < 0) {
+				fprintf(stderr,
+					_("%s: invalid reserve amount: %s\n"),
+					progname, optarg);
+				exit(1);
+			}
+			minimumfree = amount;
+			break;
+		}
 		case 'V':
 			printf(_("%s version %s\n"), progname, VERSION);
 			exit(0);
@@ -316,8 +330,8 @@ void
 usage(int ret)
 {
 	fprintf(stderr, _(
-"Usage: %s [-d] [-v] [-g] [-t time] [-p passes] [-f leftf] [-m mtab]\n"
-"       %s [-d] [-v] [-g] xfsdev | dir | file ...\n"
+"Usage: %s [-d] [-v] [-g] [-t time] [-p passes] [-f leftf] [-m mtab] [-r reserve]\n"
+"       %s [-d] [-v] [-g] [-r reserve] xfsdev | dir | file ...\n"
 "       %s -V\n\n"
 "Options:\n"
 "       -g              Print to syslog (default if stdout not a tty).\n"
@@ -325,6 +339,9 @@ usage(int ret)
 "       -p passes       Number of passes before terminating global re-org.\n"
 "       -f leftoff      Use this instead of %s.\n"
 "       -m mtab         Use something other than /etc/mtab.\n"
+"       -r reserve      Free space to leave untouched on each filesystem.\n"
+"                       Accepts a plain byte count or a K/M/G/T/P/E suffix\n"
+"                       (binary multiples).  Default is 2048 bytes.\n"
 "       -d              Debug, print even more.\n"
 "       -v              Verbose, more -v's more verbose.\n"
 "       -V              Print version number and exit.\n"

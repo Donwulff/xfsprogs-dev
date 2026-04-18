@@ -4,9 +4,9 @@ xfs_fsr \- filesystem reorganizer for XFS
 .SH SYNOPSIS
 .nf
 \f3xfs_fsr\f1 [\f3\-vdg\f1] \c
-[\f3\-t\f1 seconds] [\f3\-p\f1 passes] [\f3\-f\f1 leftoff] [\f3\-m\f1 mtab]
+[\f3\-t\f1 seconds] [\f3\-p\f1 passes] [\f3\-f\f1 leftoff] [\f3\-m\f1 mtab] [\f3\-r\f1 reserve]
 \f3xfs_fsr\f1 [\f3\-vdg\f1] \c
-[xfsdev | file] ...
+[\f3\-r\f1 reserve] [xfsdev | file] ...
 .br
 .B xfs_fsr \-V
 .fi
@@ -59,6 +59,26 @@ Debug.  Print even more cryptic information.
 .TP
 .B \-g
 Print to syslog (default if stdout not a tty).
+.TP
+.BI \-r " reserve"
+Amount of free space that must remain on each filesystem after a
+candidate file is copied.
+A file is skipped with an
+.B insufficient freespace
+message if defragmenting it would leave less than
+.I reserve
+bytes free.
+The argument is a plain byte count, optionally followed by a
+.BR K ,
+.BR M ,
+.BR G ,
+.BR T ,
+.BR P ,
+or
+.B E
+suffix denoting binary multiples (1 K = 1024 bytes).
+The default is 2048 bytes, which is intentionally tiny; operators
+reorganizing filesystems with little free space should raise this.
 .TP
 .B \-V
 Prints the version number and exits.
