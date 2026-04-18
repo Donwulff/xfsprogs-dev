@@ -907,12 +907,18 @@ fsrfile_common(
 		return -1;
 	}
 	bsize = vfss.f_frsize ? vfss.f_frsize : vfss.f_bsize;
-	if (statp->bs_blksize * statp->bs_blocks >
-	    vfss.f_bfree * bsize - minimumfree) {
-		fsrprintf(_("insufficient freespace for: %s: "
-			    "size=%lld: ignoring\n"), fname,
-			    statp->bs_blksize * statp->bs_blocks);
-		return 1;
+	{
+		uint64_t free_bytes = (uint64_t)vfss.f_bfree * bsize;
+		uint64_t file_bytes = (uint64_t)statp->bs_blksize *
+					statp->bs_blocks;
+
+		if (free_bytes < (uint64_t)minimumfree ||
+		    file_bytes > free_bytes - (uint64_t)minimumfree) {
+			fsrprintf(_("insufficient freespace for: %s: "
+				    "size=%lld: ignoring\n"), fname,
+				    statp->bs_blksize * statp->bs_blocks);
+			return 1;
+		}
 	}
 
 	if ((ioctl(file_fd->fd, FS_IOC_FSGETXATTR, &fsx)) < 0) {
@@ -936,10 +942,16 @@ fsrfile_common(
 				fname);
 			return(-1);
 		}
-		if (statp->bs_size > ((vfss.f_bfree * bsize) - minimumfree)) {
-			fsrprintf(_("low on realtime free space: %s: "
-				"ignoring file\n"), fname);
-			return(-1);
+		{
+			uint64_t free_bytes = (uint64_t)vfss.f_bfree * bsize;
+
+			if (free_bytes < (uint64_t)minimumfree ||
+			    (uint64_t)statp->bs_size >
+			    free_bytes - (uint64_t)minimumfree) {
+				fsrprintf(_("low on realtime free space: %s: "
+					"ignoring file\n"), fname);
+				return(-1);
+			}
 		}
 	}
 
